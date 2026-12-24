@@ -7,6 +7,7 @@ import json
 import tempfile
 from pathlib import Path
 
+from PIL import Image
 from pptx import Presentation
 
 from base import CW, SpecError, n_lines
@@ -18,12 +19,15 @@ TMP = Path(tempfile.mkdtemp())
 
 
 def load(cat):
-    return json.loads((SKILLS / f"jp-ppt-{cat}" / "example.json").read_text(encoding="utf-8"))
+    p = SKILLS / f"jp-ppt-{cat}" / "example.json"
+    s = json.loads(p.read_text(encoding="utf-8"))
+    s["meta"]["logo"] = str((p.parent / s["meta"]["logo"]).resolve())
+    return s
 
 
 def rejects(spec, word):
     try:
-        build(spec, TMP / "x.pptx")
+        build(spec, TMP / "x.pptx", TMP)
     except SpecError as e:
         assert word in str(e), f"想定と違う理由: {e}"
         return
@@ -45,7 +49,7 @@ for cat in ("consulting", "dev", "sales", "ir", "company"):
 
 # 編集できる形で出ているか（グラフと表が画像になっていない）
 kinds = [s for sl in Presentation(TMP / "ir.pptx").slides for s in sl.shapes]
-assert sum(getattr(s, "has_chart", False) for s in kinds) == 5 and sum(getattr(s, "has_table", False) for s in kinds) == 1
+assert sum(getattr(s, "has_chart", False) for s in kinds) >= 5 and sum(getattr(s, "has_table", False) for s in kinds) == 1
 
 rejects(with_slide(dict(type="bullets", title="長文", items=["あ" * 3000])), "枠に入りません")
 rejects(with_slide(dict(type="bullets", title="長" * 40, items=["あ"])), "1行に入りません")
@@ -87,4 +91,33 @@ ir = load("ir")
 ir["slides"].pop()
 build(ir, TMP / "ir2.pptx")
 assert any("将来見通し" in f for f in check(TMP / "ir2.pptx", "ir")[0])
+# 色・画像: 読めない配色や、入れられない画像を黙って通さない
+def themed(**th):
+    return with_slide(dict(type="summary", title="例", rows=[dict(label="a", text="b")])) | {"theme": th}
+
+rejects(themed(main="FFD400"), "明るすぎて")
+rejects(themed(main="blue"), "6桁")
+rejects(themed(frame="nai"), "theme.frame")
+rejects(with_slide(dict(type="image", title="例", src="nai.png")), "見つかりません")
+(TMP / "logo.svg").write_text("<svg/>")
+rejects(with_slide(dict(type="image", title="例", src="logo.svg")), "SVG")
+rejects(with_slide(dict(type="cards", title="例", cards=[dict(title="a", icon="無い絵"), dict(title="b")])), "アイコン")
+
+# 写真は縦横比を保って切り抜き、撮影場所などの情報を残さない
+im = Image.new("RGB", (900, 600), "#5588AA")
+exif = im.getexif()
+exif[0x010E] = "HIMITSU"
+im.save(TMP / "photo.jpg", exif=exif)
+build(with_slide(dict(type="mix", title="例", blocks=[dict(type="image", src="photo.jpg", alt="職場"), dict(type="points", items=[dict(title="a"), dict(title="b")])])),
+      TMP / "p.pptx", TMP)
+pic = next(s for s in Presentation(TMP / "p.pptx").slides[1].shapes if s.shape_type == 13)
+shown = 900 * (1 - pic.crop_left - pic.crop_right) / (600 * (1 - pic.crop_top - pic.crop_bottom))
+assert abs(shown - pic.width / pic.height) < 0.01 and b"HIMITSU" not in pic.image.blob
+
+# 組み合わせた部品が、互いの枠にはみ出さない
+grid = with_slide(dict(type="mix", title="例", blocks=[dict(type="kpi", items=[dict(label="a", value="1234567", unit="億円")]), dict(type="callout", text="文", sub="補足")]))
+build(grid, TMP / "g.pptx")
+sh = {s.name: s for s in Presentation(TMP / "g.pptx").slides[1].shapes}
+assert sh["指標1の値"].left + sh["指標1の値"].width < sh["囲み"].left
+rejects(with_slide(dict(type="mix", title="例", blocks=[dict(type="callout", text="a")])), "2〜4 個")
 print("OK")

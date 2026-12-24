@@ -1,4 +1,4 @@
-"""土台: テーマ・レイアウト・文字組みの計算。図表の種類は parts.py にある。"""
+"""土台: テーマ・レイアウト・文字組みの計算。ページの枠は frames.py、図表の種類は parts.py にある。"""
 import re
 import unicodedata
 
@@ -20,11 +20,11 @@ A = "http://schemas.openxmlformats.org/drawingml/2006/main"
 
 # 用途ごとの既定。body=本文の基準pt, floor=これ以下には縮めない（根拠は references/research.md）
 PRESETS = {
-    "consulting": dict(body=14, floor=11, lead=16, colors=dict(main="1F3A5F", accent="C8553D", sub="5B7C99")),
-    "dev":        dict(body=18, floor=13, lead=18, colors=dict(main="0F4C5C", accent="C4620F", sub="3F7A7B")),
-    "sales":      dict(body=15, floor=12, lead=17, colors=dict(main="14746F", accent="C85A0A", sub="3E8C84")),
-    "ir":         dict(body=14, floor=11, lead=16, colors=dict(main="17407A", accent="C43D50", sub="50739F")),
-    "company":    dict(body=16, floor=12, lead=18, colors=dict(main="2B4C7E", accent="C2590A", sub="55799F")),
+    "consulting": dict(frame="rule", card="line", body=14, floor=11, lead=16, colors=dict(main="1F3A5F", accent="C4533C", sub="597A96")),
+    "dev":        dict(frame="topbar", card="line", body=18, floor=13, lead=18, colors=dict(main="0F4C5C", accent="B85C0E", sub="3F7A7B")),
+    "sales":      dict(frame="pill", card="shadow", body=15, floor=12, lead=17, colors=dict(main="14746F", accent="C0560A", sub="398179")),
+    "ir":         dict(frame="band", card="flat", body=14, floor=11, lead=16, colors=dict(main="17407A", accent="C43D50", sub="50739F")),
+    "company":    dict(frame="border", card="shadow", body=16, floor=12, lead=18, colors=dict(main="2B4C7E", accent="BE570A", sub="55799F")),
 }
 FONT = "Meiryo"               # Windows / Mac どちらの Office にも入っている
 
@@ -210,6 +210,29 @@ def mix(hex_, white):
     return "".join(f"{round(int(hex_[i:i + 2], 16) * (1 - white) + 255 * white):02X}" for i in (0, 2, 4))
 
 
+def _lum(hex_):
+    f = lambda v: v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+    return sum(k * f(int(hex_[i:i + 2], 16) / 255) for k, i in ((0.2126, 0), (0.7152, 2), (0.0722, 4)))
+
+def contrast(hex_):
+    """白との明暗差（WCAG）。白文字を載せる色は 4.5 以上が要る。"""
+    return 1.05 / (_lum(hex_) + 0.05)
+
+def darken(hex_):
+    """色味を保ったまま、白文字が読める濃さまで暗くする。"""
+    k = 1.0
+    while contrast(out := "".join(f"{round(int(hex_[i:i + 2], 16) * k):02X}" for i in (0, 2, 4))) < 4.5:
+        k -= 0.02
+    return out
+
+def brand_color(key, v):
+    h = str(v).lstrip("#").upper()
+    if not re.fullmatch(r"[0-9A-F]{6}", h):
+        raise SpecError(f"theme.{key} は 1F3A5F のような6桁で書いてください（現在: {v}）")
+    if contrast(h) < 4.5:
+        raise SpecError(f"theme.{key} の {h} は明るすぎて、上に載せる白文字が読めません。同じ色味の {darken(h)} なら使えます")
+    return h
+
 def _theme(prs, colors, font):
     part = prs.slide_master.part.part_related_by(RT.THEME)
     root = etree.fromstring(part.blob)
@@ -262,7 +285,7 @@ def _style(ph, size, bold, col, anchor, align="l"):
 
 
 COVER, BODY, SECTION, TITLE_ONLY = "表紙", "見出し＋リード文", "章扉", "見出しのみ"
-TITLE_PT = 24
+TITLE_PT, COVER_PT, COVER_W = 24, 34, 8.5
 
 
 def new_deck(cfg):
@@ -289,19 +312,19 @@ def new_deck(cfg):
     for t, ph in m.items():
         n = str(t)
         if n.startswith("TITLE"):
-            _place(ph, MX, 0.4, CW, 0.62)
+            _place(ph, MX, 0.4, cfg["tw"], 0.62)
         elif n.startswith("BODY"):
             _place(ph, MX, 1.95, CW, 4.7)
         else:
             _place(ph, W - MX - 0.8, 7.08, 0.8, 0.25)
     by = {l.name: {p.placeholder_format.idx: p for p in l.placeholders} for l in prs.slide_layouts}
-    _place(by[COVER][0], MX + 0.3, 2.3, 9.6, 1.5);        _style(by[COVER][0], 36, True, "accent1", "b")
-    _place(by[COVER][1], MX + 0.3, 3.95, 9.6, 0.8);       _style(by[COVER][1], 18, False, "tx1", "t")
-    _place(by[SECTION][0], MX + 2.2, 2.9, 9.4, 1.0);      _style(by[SECTION][0], 32, True, "bg1", "ctr")
-    _place(by[SECTION][1], MX + 2.2, 4.0, 9.4, 1.0);      _style(by[SECTION][1], 16, False, "bg1", "t")
-    _place(by[BODY][0], MX, 0.4, CW, 0.62);               _style(by[BODY][0], TITLE_PT, True, "accent1", "ctr")
-    _place(by[BODY][1], MX, 1.1, CW, 0.66);               _style(by[BODY][1], cfg["lead"], False, "tx1", "t")
-    _place(by[TITLE_ONLY][0], MX, 0.4, CW, 0.62);         _style(by[TITLE_ONLY][0], TITLE_PT, True, "accent1", "ctr")
+    _place(by[COVER][0], MX, 2.2, COVER_W, 1.6);        _style(by[COVER][0], COVER_PT, True, "accent1", "b")
+    _place(by[COVER][1], MX, 3.95, COVER_W, 0.8);       _style(by[COVER][1], 18, False, "tx1", "t")
+    _place(by[SECTION][0], MX + 2.0, 2.9, 6.9, 1.0);      _style(by[SECTION][0], 32, True, "bg1", "ctr")
+    _place(by[SECTION][1], MX + 2.0, 4.0, 6.9, 1.0);      _style(by[SECTION][1], 16, False, "bg1", "t")
+    _place(by[BODY][0], MX, 0.4, cfg["tw"], 0.62);               _style(by[BODY][0], TITLE_PT, True, "accent1", "ctr")
+    _place(by[BODY][1], MX, 1.16, CW, 0.66);               _style(by[BODY][1], cfg["lead"], False, "tx1", "t")
+    _place(by[TITLE_ONLY][0], MX, 0.4, cfg["tw"], 0.62);         _style(by[TITLE_ONLY][0], TITLE_PT, True, "accent1", "ctr")
     for l in prs.slide_layouts:
         if l.name == SECTION:
             l.background.fill.solid()

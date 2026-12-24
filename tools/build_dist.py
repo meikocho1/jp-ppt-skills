@@ -8,6 +8,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
 SRC = ROOT / ".claude/skills"
 CATS = ("consulting", "dev", "sales", "ir", "company")
 
@@ -29,17 +30,18 @@ def main():
     main_md = main_md.replace("各用途の `example.json`", "`examples/<用途>.json`")
     files["SKILL.md"] = main_md
     for p in sorted((SRC / "jp-ppt").rglob("*")):
-        if p.is_file() and p.suffix in (".py", ".md", ".csv") and p.name not in ("SKILL.md", "test_deck.py"):
-            files[p.relative_to(SRC / "jp-ppt").as_posix()] = p.read_text(encoding="utf-8")
+        if p.is_file() and p.suffix in (".py", ".md", ".csv", ".json", ".txt", ".png") and p.name not in ("SKILL.md", "test_deck.py"):
+            files[p.relative_to(SRC / "jp-ppt").as_posix()] = p.read_bytes() if p.suffix == ".png" else p.read_text(encoding="utf-8")
     for c in CATS:
         t = body(SRC / f"jp-ppt-{c}/SKILL.md")
         t = t.replace("../jp-ppt/SKILL.md", "SKILL.md").replace("`example.json`", f"`examples/{c}.json`")
         files[f"references/{c}.md"] = re.sub(r"jp-ppt-(consulting|dev|sales|ir|company)\b", r"references/\1.md", t)
-        files[f"examples/{c}.json"] = (SRC / f"jp-ppt-{c}/example.json").read_text(encoding="utf-8")
+        files[f"examples/{c}.json"] = (SRC / f"jp-ppt-{c}/example.json").read_text(encoding="utf-8").replace("../jp-ppt/assets/", "../assets/")
     files["SKILL.md"] = files["SKILL.md"].replace("- `scripts/test_deck.py` スクリプトを直した後の回帰チェック\n", "")
     left = [n for n, t in files.items() if n.endswith(".md") and re.search(r"\.\./|jp-ppt-(?:consulting|dev|sales|ir|company)", t)]
     if left:
         raise SystemExit(f"外のフォルダへの参照が残っています: {left}")
+    files["VERSION"] = VERSION + "\n"
     out = ROOT / "dist/jp-ppt.zip"
     out.parent.mkdir(exist_ok=True)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:

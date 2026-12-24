@@ -15,6 +15,8 @@
 
 インストール後は、メモや文章を渡して「この内容をパワポにして」と頼むだけです。用途とシナリオは自動で選ばれます。
 
+最初に1回だけ、ロゴ・会社の色・雰囲気・写真を聞かれます。ロゴ（PNG か JPEG）を渡すと、資料の色もロゴに合わせます。「おまかせ」と言えば、用途に合う既定の見た目で作ります。
+
 | 使う AI | 入れ方 |
 |---|---|
 | Claude Code | `.claude/skills/` の6フォルダを `~/.claude/skills/` にコピー |
@@ -25,13 +27,13 @@
 - このリポジトリを開いて使う場合、コピーは不要です（`.agents/skills` は `.claude/skills` へのリンク）。
 - 6フォルダは隣に並べて置いてください。用途別スキルが `jp-ppt` のスクリプトを使います。
 - Web 版でスキルを登録できるか、.pptx まで作れるかは、契約プランとコード実行の可否によります。作れない場合は、構成と `deck.json` を受け取り、手元でスクリプトを実行します。
-- スキルを直したら `python3 tools/build_dist.py` で zip を作り直します。
+- 版の番号は [VERSION](VERSION)、変更の内容は [CHANGELOG.md](CHANGELOG.md) にあります。更新の手順は [AGENTS.md](AGENTS.md) です。
 
 必要なもの: [uv](https://docs.astral.sh/uv/)（または python-pptx の入った Python）。画像での確認には LibreOffice と poppler も使います。
 
 ## 見本
 
-`samples/` に用途別の5本があります。会社名と数値はすべて架空です。画像は LibreOffice で描画したもので、PowerPoint では字幅が少し変わります。
+`samples/` に用途別の5本があります。会社名・ロゴ・数値はすべて架空です。画像は LibreOffice で描画したもので、PowerPoint では字幅が少し変わります。
 
 ### コンサルティング（物流拠点の再編提案）
 
@@ -76,3 +78,5 @@
 ## ライセンス
 
 MIT
+
+アイコンは [Bootstrap Icons](https://icons.getbootstrap.com/)（MIT）を変換したものです。表示は [ICONS_LICENSE.txt](.claude/skills/jp-ppt/assets/ICONS_LICENSE.txt) にあります。

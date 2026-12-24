@@ -16,6 +16,7 @@ from base import wrap
 FLOOR_PT = 8.5
 LEAD_PT = 16
 DUMMY = re.compile(r"TODO|TBD|XXX|ダミー|サンプルテキスト|ここに.{0,12}(?:入力|入れ|記入|記載|挿入)|○○|〇〇|●●|lorem", re.I)
+FRAME_NAMES = ("フッター", "出典・注記", "このページの結論", "章の表示")
 JP = re.compile(r"[ぁ-んァ-ヶ一-龥]")
 
 
@@ -110,13 +111,22 @@ def check(path, cat, internal=False):
             neg["-" if sym in "-−" else sym] += 1
         era["和暦"] += len(re.findall(r"(?:令和|平成)\s*[\d元]", allt))
         era["西暦"] += len(re.findall(r"20[0-4]\d\s*年", allt))
-        shape = "グラフ" if chart else "表" if any(getattr(s, "has_table", False) and s.has_table for s in sl.shapes) else \
-            re.sub(r"[\d ].*", "", next((s.name for s in sl.shapes if not s.is_placeholder and s.name not in ("フッター", "出典・注記", "このページの結論")), ""))
-        kinds.append(shape if body else None)
+        kinds.append(sl.name or None if body else None)   # 作成時に「何を組んだページか」を書いてある
+        for s in shapes(sl.shapes):
+            if s.shape_type == 13 and not s._element.nvPicPr.cNvPr.get("descr"):
+                W.append(f"P{i}: 「{s.name}」に説明（alt）がない。読み上げで伝わらない")
+        main = [s for s in sl.shapes if not s.is_placeholder and s.name not in FRAME_NAMES]
+        if body and main and sl.name != "message":
+            used = (max(s.top + s.height for s in main) - min(s.top for s in main)) / 914400
+            if used < 2.7:
+                W.append(f"P{i}: 中身が紙面の半分も使っていない。隣のページとまとめるか、mix で根拠・数字・図を組み合わせる")
     F += [f"見出し「{t}」が {n} 枚で同じ" for t, n in titles.items() if n > 1 and t]
     for i in range(len(kinds) - 2 if cat != "ir" else 0):   # 決算説明ではグラフや表が続くのが普通
         if kinds[i] and kinds[i] == kinds[i + 1] == kinds[i + 2]:
             W.append(f"P{i + 1}〜{i + 3}: 同じ形のスライドが3枚続く")
+    pages = [k for k in kinds if k and k not in ("agenda", "closing", "message")]
+    if len(pages) >= 5 and sum("+" in k or k == "chart" for k in pages) < len(pages) / 3:
+        W.append(f"1ページに1種類だけのスライドが多い（{len(pages)}枚中、組み合わせは{sum('+' in k for k in pages)}枚）。単調に見えるので mix を検討する")
     if len(neg) > 1:
         W.append(f"負数の表記が混在: {dict(neg)}")
     if min(era["和暦"], era["西暦"]) > 0:

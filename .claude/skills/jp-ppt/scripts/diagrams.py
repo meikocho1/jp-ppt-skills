@@ -8,6 +8,7 @@ from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
 from pptx.oxml.ns import qn
 from pptx.util import Inches, Pt
 
+import frames
 from base import ACC, CW, GRAY, INK, MAIN, MX, PALE, PALE2, RULE, SUB, WHITE, SpecError, box, color, em, items_of, put, text, text_h
 from parts import CENTER, LEFT, MID, RIGHT, TOP
 
@@ -185,21 +186,21 @@ def chart(c, d):
     rd = items_of(d.get("reading"))
     n, g = len(gs), 0.4
     if n == 1:
-        w = CW * 0.66 if rd else CW
-        _one(c, gs[0], MX, c.top, w, c.h)
+        w = c.w * 0.66 if rd else c.w
+        _one(c, gs[0], c.x, c.top, w, c.h)
         if rd:
-            x, rw = MX + w + 0.3, CW - w - 0.3
+            x, rw = c.x + w + 0.3, c.w - w - 0.3
             b = box(c.s, x, c.top, rw, c.h, PALE, name="読み取り")
             put(b, rd, c.grow(rd, rw - 0.4, c.h - 0.4, 0.7), align=LEFT, anchor=MID, margin=0.2, gap=0.7)
         return
-    rh = min(1.4, text_h(rd, CW - 0.5, c.body) + 0.3) if rd else 0
+    rh = min(1.4, text_h(rd, c.w - 0.5, c.body) + 0.3) if rd else 0
     ch = c.h - (rh + 0.2 if rd else 0)
-    w = (CW - g * (n - 1)) / n
+    w = (c.w - g * (n - 1)) / n
     for i, q in enumerate(gs):
-        _one(c, q, MX + i * (w + g), c.top, w, ch)
+        _one(c, q, c.x + i * (w + g), c.top, w, ch)
     if rd:
-        b = box(c.s, MX, c.bottom - rh, CW, rh, PALE, name="読み取り")
-        put(b, rd, c.fit(rd, CW - 0.5, rh - 0.2), align=LEFT, anchor=MID, margin=0.2)
+        b = box(c.s, c.x, c.bottom - rh, c.w, rh, PALE, name="読み取り")
+        put(b, rd, c.fit(rd, c.w - 0.5, rh - 0.2), align=LEFT, anchor=MID, margin=0.2)
 
 
 def process(c, d):
@@ -209,21 +210,26 @@ def process(c, d):
     n = len(st)
     if not 2 <= n <= 6:
         raise SpecError(f"{c.where}: steps は 2〜6 個です（現在 {n}）")
-    w = (CW - g * (n - 1)) / n
+    w = (c.w - g * (n - 1)) / n
     ts = min(c.fit([x["title"]], w - 0.85, 0.8, c.body + 1) for x in st)
     bd = [items_of(x["items"]) if x.get("items") else [x.get("text", "")] for x in st]
     tag = 0.42 if any(x.get("tag") for x in st) else 0
-    bh = min(c.h - 1.15 - tag, 3.6)
-    bs = min(c.grow(b, w - 0.4, bh - 0.3) for b in bd)
-    bh = max(1.6, max(text_h(b, w - 0.4, bs) for b in bd) + 0.4)
+    ic = 0.95 if any(x.get("icon") for x in st) else 0
+    bh = min(c.h - 1.15 - tag, 3.6 + ic)
+    bs = min(c.grow(b, w - 0.4, bh - 0.3 - ic) for b in bd)
+    bh = max(1.6, max(text_h(b, w - 0.4, bs) for b in bd) + 0.4 + ic)
     for i, x in enumerate(st):
-        cx = MX + i * (w + g)
+        cx = c.x + i * (w + g)
         if x.get("tag"):
             text(c.s, cx, c.top, w, 0.36, x["tag"], c.fit([x["tag"]], w, 0.36, 14, 11), col=ACC, bold=True, align=CENTER, name=f"手順{i + 1}の札")
         a = box(c.s, cx, c.top + tag, w, 0.95, MAIN, shape=MSO_SHAPE.PENTAGON if i == 0 else MSO_SHAPE.CHEVRON, name=f"手順{i + 1}")
         a.adjustments[0] = 0.28
         put(a, x["title"], ts, col=WHITE, bold=True, align=CENTER, anchor=MID)
-        put(box(c.s, cx, c.top + tag + 1.1, w - 0.1, bh, PALE, name=f"手順{i + 1}の内容"), bd[i], bs, align=LEFT, anchor=TOP, margin=0.15)
+        y = c.top + tag + 1.1
+        frames.round_box(c.s, cx, y, w - 0.1, bh, PALE, name=f"手順{i + 1}の地")
+        if x.get("icon"):
+            frames.badge(c.s, cx + (w - 0.1) / 2 - 0.36, y + 0.2, 0.72, c.where, x["icon"], fill=SUB)
+        text(c.s, cx + 0.15, y + 0.15 + ic, w - 0.4, bh - 0.3 - ic, bd[i], bs, name=f"手順{i + 1}の内容")
 
 
 def roadmap(c, d):
@@ -231,33 +237,33 @@ def roadmap(c, d):
     c.need(d, "periods", "lanes")
     P, L, ms = d["periods"], d["lanes"], d.get("milestones", [])
     lw = 2.2
-    pw = (CW - lw) / len(P)
+    pw = (c.w - lw) / len(P)
     top = c.top
     for i, p in enumerate(P):
-        put(box(c.s, MX + lw + i * pw, top, pw - 0.04, 0.42, MAIN, name=f"期間{p}"), p, c.fit([p], pw - 0.1, 0.4, c.body, 10), col=WHITE, bold=True, align=CENTER, anchor=MID)
+        put(box(c.s, c.x + lw + i * pw, top, pw - 0.04, 0.42, MAIN, name=f"期間{p}"), p, c.fit([p], pw - 0.1, 0.4, c.body, 10), col=WHITE, bold=True, align=CENTER, anchor=MID)
     y = top + 0.52
     if ms:
         for m in ms:
-            x = MX + lw + m["at"] * pw
+            x = c.x + lw + m["at"] * pw
             box(c.s, x - 0.11, y + 0.02, 0.22, 0.22, ACC, shape=MSO_SHAPE.DIAMOND, name="節目")
             mw = min(2.4, em(m["text"]) * 12 / 72 + 0.15)
-            left = x - 0.16 - mw >= MX + lw          # 列の終わりの節目なので、その列の側に書く
+            left = x - 0.16 - mw >= c.x + lw          # 列の終わりの節目なので、その列の側に書く
             text(c.s, x - 0.16 - mw if left else x + 0.16, y - 0.04, mw, 0.34, m["text"], c.fit([m["text"]], mw, 0.34, 12, 10), col=ACC, bold=True,
                  align=RIGHT if left else LEFT, anchor=MID, name=f"節目 {m['text']}")
         y += 0.42
-    rh = min(0.95, (c.bottom - y) / len(L))
+    rh = min(1.2, (c.bottom - y) / len(L))
     if rh < 0.38:
         raise SpecError(f"{c.where}: 工程の行が多すぎます（{len(L)}行）。まとめるか分けてください")
     ns = min(c.fit([l["name"]], lw - 0.2, rh - 0.08, c.body, 10.5) for l in L)
     for i, l in enumerate(L):
         ry = y + i * rh
         if i % 2 == 0:
-            box(c.s, MX, ry, CW, rh, PALE, name=f"行{i + 1}の地")
-        text(c.s, MX + 0.1, ry, lw - 0.2, rh, l["name"], ns, bold=True, anchor=MID, name=l["name"])
+            box(c.s, c.x, ry, c.w, rh, PALE, name=f"行{i + 1}の地")
+        text(c.s, c.x + 0.1, ry, lw - 0.2, rh, l["name"], ns, bold=True, anchor=MID, name=l["name"])
         for b in l["bars"]:
             if not 0 <= b["from"] <= b["to"] < len(P):
                 raise SpecError(f"{c.where}: 「{b['text']}」の期間 {b['from']}〜{b['to']} が列（0〜{len(P) - 1}）の外です")
-            bx, bw = MX + lw + b["from"] * pw + 0.04, (b["to"] - b["from"] + 1) * pw - 0.12
+            bx, bw = c.x + lw + b["from"] * pw + 0.04, (b["to"] - b["from"] + 1) * pw - 0.12
             put(box(c.s, bx, ry + 0.09, bw, rh - 0.18, ACC if b.get("hot") else SUB, name=b["text"]), b["text"],
                 c.fit([b["text"]], bw - 0.1, rh - 0.2, 13, 10), col=WHITE, bold=True, align=CENTER, anchor=MID)
 
@@ -273,13 +279,13 @@ def arch(c, d):
     pos = {}
     for i, l in enumerate(L):
         y = c.top + i * (lh + g)
-        put(box(c.s, MX, y, lw, lh, SUB, name=f"層 {l['label']}"), l["label"], c.fit([l["label"]], lw - 0.2, lh - 0.1), col=WHITE, bold=True, align=CENTER, anchor=MID)
-        box(c.s, MX + lw, y, CW - lw, lh, PALE, name=f"層 {l['label']} の地")
+        put(box(c.s, c.x, y, lw, lh, SUB, name=f"層 {l['label']}"), l["label"], c.fit([l["label"]], lw - 0.2, lh - 0.1), col=WHITE, bold=True, align=CENTER, anchor=MID)
+        box(c.s, c.x + lw, y, c.w - lw, lh, PALE, name=f"層 {l['label']} の地")
         ns = [n if isinstance(n, dict) else {"text": n} for n in l["nodes"]]
         gap = 0.35
-        nw = min(3.0, (CW - lw - gap * (len(ns) + 1)) / len(ns))
+        nw = min(3.0, (c.w - lw - gap * (len(ns) + 1)) / len(ns))
         tot = nw * len(ns) + gap * (len(ns) - 1)
-        x0 = MX + lw + (CW - lw - tot) / 2
+        x0 = c.x + lw + (c.w - lw - tot) / 2
         sz = min(c.fit([n["text"]], nw - 0.2, lh - 0.36, c.body - 1) for n in ns)
         for j, n in enumerate(ns):
             b = box(c.s, x0 + j * (nw + gap), y + 0.14, nw, lh - 0.28, ACC if n.get("hot") else WHITE, None if n.get("hot") else MAIN, name=n["text"].split("\n")[0])
@@ -334,15 +340,15 @@ def tree(c, d):
     ch = d["children"]
     cols = 3 if any(x.get("leaves") for x in ch) else 2
     g = 0.6
-    w = [2.7, 3.6 if cols == 3 else CW - 2.7 - g]
-    w3 = CW - sum(w) - 2 * g
+    w = [2.7, 3.6 if cols == 3 else c.w - 2.7 - g]
+    w3 = c.w - sum(w) - 2 * g
     slot = c.h / len(ch)
     rh = slot - 0.16
     rs = c.fit([d["root"]], w[0] - 0.3, min(2.0, c.h) - 0.2, c.body + 2)
-    r = box(c.s, MX, c.top + c.h / 2 - min(1.0, c.h / 2), w[0], min(2.0, c.h), MAIN, name="問い")
+    r = box(c.s, c.x, c.top + c.h / 2 - min(1.0, c.h / 2), w[0], min(2.0, c.h), MAIN, name="問い")
     put(r, d["root"], rs, col=WHITE, bold=True, align=CENTER, anchor=MID, margin=0.12)
-    tx, ty = MX + w[0] + g / 2, c.top + c.h / 2
-    _line(c, MX + w[0], ty, tx, ty, "幹")
+    tx, ty = c.x + w[0] + g / 2, c.top + c.h / 2
+    _line(c, c.x + w[0], ty, tx, ty, "幹")
     if len(ch) > 1:
         _line(c, tx, c.top + 0.08 + rh / 2, tx, c.top + (len(ch) - 1) * slot + 0.08 + rh / 2, "幹（縦）")
     cs = min(c.fit([x["text"]], w[1] - 0.3, rh - 0.1) for x in ch)
@@ -350,11 +356,11 @@ def tree(c, d):
     ls = min((c.fit(p, w3 - 0.3, rh - 0.1, gap=0.2) for p in lv if p), default=c.body)
     for i, x in enumerate(ch):
         y = c.top + i * slot + 0.08
-        b = box(c.s, MX + w[0] + g, y, w[1], rh, PALE2 if x.get("hot") else PALE, name=x["text"][:20])
+        b = box(c.s, c.x + w[0] + g, y, w[1], rh, PALE2 if x.get("hot") else PALE, name=x["text"][:20])
         put(b, x["text"], cs, bold=True, align=LEFT, anchor=MID, margin=0.15)
-        _line(c, MX + w[0] + g / 2, y + rh / 2, MX + w[0] + g, y + rh / 2, f"枝{i + 1}")
+        _line(c, c.x + w[0] + g / 2, y + rh / 2, c.x + w[0] + g, y + rh / 2, f"枝{i + 1}")
         if lv[i]:
-            lx = MX + w[0] + w[1] + 2 * g
+            lx = c.x + w[0] + w[1] + 2 * g
             q = box(c.s, lx, y, w3, rh, None, RULE, name=f"{x['text'][:12]}の内訳")
             put(q, lv[i], ls, align=LEFT, anchor=MID, margin=0.15, gap=0.2)
             _line(c, lx - g, y + rh / 2, lx, y + rh / 2, f"枝{i + 1}の内訳")
@@ -364,13 +370,13 @@ def matrix(c, d):
     """2軸の位置づけ。x: [左端, 右端], y: [下端, 上端], points: [{text, x, y, hot}]（0〜1）, reading"""
     c.need(d, "x", "y", "points")
     rd = items_of(d.get("reading"))
-    w = CW * 0.62 if rd else CW * 0.8
-    x0, y0, pw, ph = MX + 1.3, c.top, w - 1.3, c.h - 0.45
+    w = c.w * 0.62 if rd else c.w * 0.8
+    x0, y0, pw, ph = c.x + 1.3, c.top, w - 1.3, c.h - 0.45
     for i in range(2):
         for j in range(2):
             box(c.s, x0 + i * pw / 2, y0 + j * ph / 2, pw / 2 - 0.04, ph / 2 - 0.04, PALE2 if (i, j) == (1, 0) else PALE, name=f"象限{i}{j}")
-    text(c.s, MX, y0, 1.2, 0.7, d["y"][1], c.fit([d["y"][1]], 1.2, 0.7, 13, 10.5), align=RIGHT, bold=True, name="縦軸の上端")
-    text(c.s, MX, y0 + ph - 0.7, 1.2, 0.7, d["y"][0], c.fit([d["y"][0]], 1.2, 0.7, 13, 10.5), align=RIGHT, bold=True, anchor=MID, name="縦軸の下端")
+    text(c.s, c.x, y0, 1.2, 0.7, d["y"][1], c.fit([d["y"][1]], 1.2, 0.7, 13, 10.5), align=RIGHT, bold=True, name="縦軸の上端")
+    text(c.s, c.x, y0 + ph - 0.7, 1.2, 0.7, d["y"][0], c.fit([d["y"][0]], 1.2, 0.7, 13, 10.5), align=RIGHT, bold=True, anchor=MID, name="縦軸の下端")
     text(c.s, x0, y0 + ph + 0.06, pw / 2, 0.34, d["x"][0], 13, bold=True, name="横軸の左端")
     text(c.s, x0 + pw / 2, y0 + ph + 0.06, pw / 2, 0.34, d["x"][1], 13, bold=True, align=RIGHT, name="横軸の右端")
     placed = []
@@ -385,5 +391,5 @@ def matrix(c, d):
         b = box(c.s, bx, by, bw, 0.48, ACC if p.get("hot") else MAIN, name=p["text"])
         put(b, p["text"], c.fit([p["text"]], bw - 0.1, 0.44, 13, 10.5), col=WHITE, bold=True, align=CENTER, anchor=MID)
     if rd:
-        x, rw = MX + w + 0.4, CW - w - 0.4
+        x, rw = c.x + w + 0.4, c.w - w - 0.4
         text(c.s, x, c.top, rw, c.h, rd, c.grow(rd, rw, c.h, 0.7), gap=0.7, name="読み取り")
