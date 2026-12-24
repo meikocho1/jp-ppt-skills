@@ -7,12 +7,13 @@ import json
 import tempfile
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, PngImagePlugin
 from pptx import Presentation
 
 from base import CW, SpecError, n_lines
 from build_deck import build
 from check_deck import check
+from frames import load_image
 
 SKILLS = Path(__file__).resolve().parents[2]
 TMP = Path(tempfile.mkdtemp())
@@ -113,6 +114,18 @@ build(with_slide(dict(type="mix", title="例", blocks=[dict(type="image", src="p
 pic = next(s for s in Presentation(TMP / "p.pptx").slides[1].shapes if s.shape_type == 13)
 shown = 900 * (1 - pic.crop_left - pic.crop_right) / (600 * (1 - pic.crop_top - pic.crop_bottom))
 assert abs(shown - pic.width / pic.height) < 0.01 and b"HIMITSU" not in pic.image.blob
+
+# EXIF 以外の入れ物（コメント、XMP、PNG の文字情報）に残った情報も、資料に持ち込まない
+mark, info = "HIMITSU", PngImagePlugin.PngInfo()
+info.add_text("Comment", mark)
+info.add_itxt("XML:com.adobe.xmp", mark)
+im.save(TMP / "comment.jpg", comment=mark.encode())
+im.save(TMP / "xmp.jpg", xmp=mark.encode())
+im.convert("RGBA").save(TMP / "text.png", pnginfo=info, exif=exif)
+im.convert("P").save(TMP / "palette.png", pnginfo=info, exif=exif)
+for f in ("comment.jpg", "xmp.jpg", "text.png", "palette.png"):
+    assert mark.encode() in (TMP / f).read_bytes(), f"{f}: 検査用の画像に印が入っていない"
+    assert mark.encode() not in load_image({"dir": TMP}, f, "検査")[0].getvalue(), f"{f}: 画像の付帯情報が残っている"
 
 # 組み合わせた部品が、互いの枠にはみ出さない
 grid = with_slide(dict(type="mix", title="例", blocks=[dict(type="kpi", items=[dict(label="a", value="1234567", unit="億円")]), dict(type="callout", text="文", sub="補足")]))

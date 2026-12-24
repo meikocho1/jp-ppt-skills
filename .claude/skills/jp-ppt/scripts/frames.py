@@ -38,7 +38,10 @@ def load_image(cfg, src, where):
         raise SpecError(f"{where}: 「{p.name}」を画像として読めません。PNG か JPEG にしてください（{type(e).__name__}）") from e
     im.thumbnail((MAX_PX, MAX_PX))
     out, alpha = io.BytesIO(), im.mode in ("RGBA", "LA", "P")
-    im.convert("RGBA" if alpha else "RGB").save(out, **(dict(format="PNG") if alpha else dict(format="JPEG", quality=90)))
+    icc = im.info.get("icc_profile") if im.mode in ("RGB", "RGBA") else None   # 色味を保つため、色の定義だけは残す
+    im = im.convert("RGBA" if alpha else "RGB")
+    im.info = {}      # Pillow は JPEG のコメントなどをここから書き戻す。透明色も入っているので、消すのは convert の後
+    im.save(out, icc_profile=icc, **(dict(format="PNG") if alpha else dict(format="JPEG", quality=90)))
     out.seek(0)
     return out, im.width / im.height
 
