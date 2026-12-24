@@ -1,6 +1,6 @@
 # jp-ppt-skills
 
-日本企業向けの PowerPoint（.pptx）を作る、Claude Code 用のスキル集です。シナリオ（話の流れ）の設計から、編集できる .pptx の作成、検査まで行います。
+日本企業向けの PowerPoint（.pptx）を作る、AI 用のスキル集です。Claude・ChatGPT（Codex）・Gemini が共通で読める SKILL.md 形式です。シナリオ（話の流れ）の設計から、編集できる .pptx の作成、検査まで行います。
 
 | スキル | 用途 |
 |---|---|
@@ -13,15 +13,55 @@
 
 ## 使い方
 
-`.claude/skills/` の6フォルダを、まとめて `~/.claude/skills/` かプロジェクトの `.claude/skills/` にコピーします。用途別スキルは `jp-ppt` のスクリプトを使うため、隣に並べて置いてください。
+インストール後は、メモや文章を渡して「この内容をパワポにして」と頼むだけです。用途とシナリオは自動で選ばれます。
 
-その後、Claude Code で「〇〇の資料をパワポで作って」と頼むか、`/jp-ppt-consulting` のように直接呼びます。
+| 使う AI | 入れ方 |
+|---|---|
+| Claude Code | `.claude/skills/` の6フォルダを `~/.claude/skills/` にコピー |
+| Codex（ChatGPT の CLI・アプリ） | 同じ6フォルダを `~/.agents/skills/` にコピー |
+| Gemini CLI | 同じ6フォルダを `~/.agents/skills/` か `~/.gemini/skills/` にコピー |
+| ChatGPT・Gemini の Web 版 | `dist/jp-ppt.zip`（1本にまとめた版）をスキルの画面から登録 |
+
+- このリポジトリを開いて使う場合、コピーは不要です（`.agents/skills` は `.claude/skills` へのリンク）。
+- 6フォルダは隣に並べて置いてください。用途別スキルが `jp-ppt` のスクリプトを使います。
+- Web 版でスキルを登録できるか、.pptx まで作れるかは、契約プランとコード実行の可否によります。作れない場合は、構成と `deck.json` を受け取り、手元でスクリプトを実行します。
+- スキルを直したら `python3 tools/build_dist.py` で zip を作り直します。
 
 必要なもの: [uv](https://docs.astral.sh/uv/)（または python-pptx の入った Python）。画像での確認には LibreOffice と poppler も使います。
 
 ## 見本
 
-`samples/` に用途別の5本があります。会社名と数値はすべて架空です。
+`samples/` に用途別の5本があります。会社名と数値はすべて架空です。画像は LibreOffice で描画したもので、PowerPoint では字幅が少し変わります。
+
+### コンサルティング（物流拠点の再編提案）
+
+[consulting.pptx](samples/consulting.pptx)
+
+![コンサルティング（物流拠点の再編提案）](samples/images/consulting.jpg)
+
+### 開発（注文システム刷新の設計レビュー）
+
+[dev.pptx](samples/dev.pptx)
+
+![開発（注文システム刷新の設計レビュー）](samples/images/dev.jpg)
+
+### 営業（備品管理クラウドの紹介）
+
+[sales.pptx](samples/sales.pptx)
+
+![営業（備品管理クラウドの紹介）](samples/images/sales.jpg)
+
+### 決算・IR（第2四半期の決算説明）
+
+[ir.pptx](samples/ir.pptx)
+
+![決算・IR（第2四半期の決算説明）](samples/images/ir.jpg)
+
+### 会社紹介・採用
+
+[company.pptx](samples/company.pptx)
+
+![会社紹介・採用](samples/images/company.jpg)
 
 ## 型の根拠
 
